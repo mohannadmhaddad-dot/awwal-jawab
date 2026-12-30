@@ -11,7 +11,10 @@ const key=()=>crypto.randomBytes(9).toString('base64url');
 const newRoom=used=>{let code;do code=Array.from({length:4},()=>AB[crypto.randomInt(AB.length)]).join('');while(rooms.has(code));
   const r={code,sk:key(),hk:key(),g:new Game(used),on:new Set(),ver:1,ts:Date.now()};rooms.set(code,r);return r};
 const same=(a,b)=>typeof a=='string'&&a.length==b.length&&crypto.timingSafeEqual(Buffer.from(a.padEnd(64)),Buffer.from(b.padEnd(64)));
+const GRACE=2000; // the host needs a moment to tap an answer said at the last second
 const tell=r=>{const host=[...r.on].some(w=>w.role=='host');
+  if(!host&&!r.g.solo||!r.on.size)r.g.pause();
+  clearTimeout(r.tm);if(r.g.dl)r.tm=setTimeout(()=>{r.ver++;r.g.timeout();tell(r)},Math.max(0,r.g.dl-Date.now())+GRACE);
   for(const w of r.on)w.send(JSON.stringify({k:'s',ver:r.ver,host,s:r.g.view(w.role)}))};
 // One client, whether it came by WebSocket or by polling, has send(), role, room and n
 const handle=(w,m)=>{

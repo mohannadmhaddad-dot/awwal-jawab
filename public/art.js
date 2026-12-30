@@ -9,3 +9,10 @@ const pic=`<svg viewBox="0 0 400 380" role="img" aria-label="دلة قهوة و�
 ${[[42,268],[296,272]].map(([x,y])=>`<svg x="${x}" y="${y}" width="72" height="72" viewBox="0 0 60 60">${cup(0).replace(/^<svg[^>]*>|<\/svg>$/g,'')}</svg>`).join('')}</svg>`;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt()+';');
 const num=x=>`<bdi dir="ltr">${+x||0}</bdi>`;
+const COLORS=[['#1f63c9','الأزرق'],['#187a45','الأخضر'],['#b84f00','البرتقالي'],['#6f3bb8','البنفسجي'],['#c22d72','الوردي'],['#0d7480','الفيروزي'],['#6b4a2f','البني'],['#1d1012','الأسود']];
+const teamVars=s=>s.col?`--t0:${COLORS[s.col[0]][0]};--t1:${COLORS[s.col[1]][0]}`:'';
+// Turn clock: the server sends the time left, the page counts down by itself
+let clk=null;const setClock=c=>clk=c&&{run:c.run,ms:c.ms,at:performance.now()};
+const clockSec=()=>clk?Math.max(0,Math.ceil((clk.ms-(clk.run?performance.now()-clk.at:0))/1000)):null;
+const clockTick=()=>{const e=document.getElementById('clk');if(!e||!clk)return;const n=clockSec();if(e.textContent!=n)e.textContent=n;e.className='clk'+(clk.run?n<=5?' low':'':' off2')};
+setInterval(clockTick,200);
