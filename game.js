@@ -30,8 +30,7 @@ class Game{
   save(){this.hist.push(JSON.stringify(this.S));if(this.hist.length>60)this.hist.shift()}
   left(i){return C[i].q.length-(this.used[i]||0)}
   free(){return C.map((_,i)=>i).filter(i=>this.left(i)>0&&!this.S.g.some(z=>z.c==i))}
-  nextBy(){const g=this.S.g;return g.filter(z=>!z.by).length<=g.filter(z=>z.by).length?0:1}
-  add(i){this.S.g.push({c:i,q:this.used[i]||0,by:this.nextBy()})}
+  add(i){this.S.g.push({c:i,q:this.used[i]||0})}
   start(){Object.assign(this.S,{v:'pick',g:[],h:[{},{}],sc:[0,0],r:0,turn:0,msg:''});this.hist=[];if(this.free().length<this.S.n)this.used={}}
   q(){return C[this.S.c].q[this.S.qi]}
   answer(kind,i){
@@ -94,8 +93,8 @@ class Game{
   }
   view(role){
     const S=this.S,o={v:S.v,t:S.t,sc:S.sc,n:S.n,r:S.r,turn:S.turn,col:S.col,sec:S.sec,solo:this.solo,count:C.length};
-    if(S.v=='pick')Object.assign(o,{by:this.nextBy(),cats:C.map((k,i)=>({n:k.n,by:S.g.find(z=>z.c==i)?.by,rest:this.left(i),out:this.left(i)<1}))});
-    if(S.v=='board')o.g=S.g.map(z=>({n:C[z.c].n,by:z.by,done:!!z.done}));
+    if(S.v=='pick')Object.assign(o,{cats:C.map((k,i)=>({n:k.n,on:S.g.some(z=>z.c==i),rest:this.left(i),out:this.left(i)<1}))});
+    if(S.v=='board')o.g=S.g.map(z=>({n:C[z.c].n,done:!!z.done}));
     if(S.v=='q'){
       const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;
       Object.assign(o,{clock:S.sec&&(this.dl||this.rest)?{run:!!this.dl,ms:this.dl?Math.max(0,this.dl-Date.now()):this.rest}:null,cat:C[S.c].n,q:q.q,out:S.out,cur:S.cur,done:S.done,shown:S.shown,ask:S.ask,msg:S.msg,two:S.two,aid:S.aid,hinted:S.hinted,used2:S.h.map(x=>!!x.two),
