@@ -6,3 +6,9 @@
 - الأسئلة: `questions.txt`. كل سطر: `السؤال|جواب~تلميح|… (10 أجوبة من السهل للصعب)!فخ|فخ|فخ` (خصم الفخاخ بالترتيب: 30، 60، 90)
 - القوانين: `game.js`، والاتصال: `server.js`، والشاشات: `public/`
 - الغرف محفوظة بالذاكرة، فإعادة تشغيل السيرفر تنهي الألعاب الجارية. لازم نسخة واحدة من السيرفر.
+
+## Picture and clue questions
+
+A line starting with `@img ` or `@clue ` is a card question: `question|key=answer~hint|…(10)!key=trap|key=trap|key=trap`.
+For `@img` the key is a file name in `pics/` without its extension (svg, png, jpg, webp). For `@clue` it is the text shown on the card.
+Traps are correct answers that are not among the ten. Flags come from flag-icons (MIT, see `pics-LICENSE.txt`).

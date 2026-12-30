@@ -1,13 +1,19 @@
 // Game rules. Runs only on the server, so players never receive hidden answers.
-const fs=require('fs'),path=require('path');
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),SALT=crypto.randomBytes(8).toString('hex');
 const TRAPS=[30,60,90],VARP=30,pts=i=>(i+1)*10;
-const C=[];
+const C=[],PICS=new Map();
+// Pictures are served under a scrambled name, so the address does not give the answer away
+const picture=k=>{const f=fs.readdirSync(path.join(__dirname,'pics')).find(f=>f.replace(/\.\w+$/,'')==k);if(!f)throw Error('missing picture '+k);
+  const u='/p/'+crypto.createHash('sha256').update(SALT+f).digest('hex').slice(0,16)+path.extname(f);PICS.set(u,path.join(__dirname,'pics',f));return u};
 for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim().split('\n')){
   if(l[0]=='#'){C.push({n:l.slice(1),q:[]});continue}
-  const[m,t]=l.split('!'),[q,...a]=m.split('|');
-  C.at(-1).q.push({q,a:a.map(x=>x.split('~')[0]),d:a.map(x=>x.split('~')[1]),t:t.split('|')});
+  const card=/^@(img|clue) /.exec(l),[m,t]=(card?l.slice(card[0].length):l).split('!'),[q,...a]=m.split('|');
+  // A card question shows its 13 cards face up, mixed, traps included: "picture or clue=answer~hint"
+  const cut=x=>{const[k,v]=card?x.split('='):['',x],[n,d]=v.split('~');return{k:card&&card[1]=='img'?picture(k):k,n,d}},A=a.map(cut),B=t.split('|').map(cut);
+  C.at(-1).q.push({q,kind:card?.[1],a:A.map(x=>x.n),d:A.map(x=>x.d),t:B.map(x=>x.n),k:[...A,...B].map(x=>x.k)});
 }
 const COLORS=8,SECS=[0,20,30,45];
+const shuffle=n=>{const l=[...Array(n).keys()];for(let i=n-1;i;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
 const rnd=l=>l[Math.random()*l.length|0];
 const int=(x,max)=>Number.isInteger(x)&&x>=0&&x<max;
 
@@ -39,7 +45,7 @@ class Game{
     if(kind=='trap'&&(!int(i,TRAPS.length)||S.fell.includes(i)))return;
     this.save();const t=S.cur;S.last=null;
     if(kind=='ok'){S.open.push(i);S.who[i]=t;S.sc[t]+=pts(i);S.msg=`${S.t[t]} +${pts(i)}`}
-    else if(kind=='x'){S.last={t};S.msg='جواب مو بالقائمة'}
+    else if(kind=='x'){S.last={t};S.msg=this.q().kind?'جواب غلط':'جواب مو بالقائمة'}
     else{S.fell.push(i);S.sc[t]-=TRAPS[i];S.two=false;S.msg=`فخ! «${this.q().t[i]}»، ${S.t[t]} -${TRAPS[i]}`}
     if(S.two)S.two=false;
     else{S.aid='';S.cur=S.out[1-t]?t:1-t}
@@ -78,7 +84,7 @@ class Game{
       if(a=='peek'&&this.solo){this.peek=!this.peek;return}
     }
     if(a=='pick'&&S.v=='board'){const z=S.g[i];if(!z||z.done)return;z.done=true;this.used[z.c]=z.q+1;S.r++;this.hist=[];this.peek=false;
-      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],out:[false,false],fell:[],who:{},cur:(S.r-1)%2,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});this.arm(false);return}
+      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur:(S.r-1)%2,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});this.arm(false);return}
     if(S.v!='q')return;
     if(a=='hint'||a=='two')return this.help(a);
     if(a=='var'){if(S.last&&!S.ask&&!S.h[S.last.t].var){this.save();S.ask=true;this.arm()}return}
@@ -87,6 +93,7 @@ class Game{
     if(a=='clock'){if(this.dl)this.pause();else this.resume();return}
     if(a=='give')return this.give();
     if(a=='show'&&S.done&&!S.ask){S.shown=true;return}
+    if(a=='card'){if(this.q().kind&&int(i,13)){const k=S.ord[i];return k<10?this.answer('ok',k):this.answer('trap',k-10)}return}
     if(a=='ok'||a=='x'||a=='trap')return this.answer(a,i);
     if(a=='vok'||a=='vno')return this.verdict(a=='vok');
     if(a=='undo'&&this.hist.length){this.S=JSON.parse(this.hist.pop());this.arm()}
@@ -102,8 +109,14 @@ class Game{
         a:q.a.map((x,i)=>({p:pts(i),open:S.open.includes(i),who:S.who[i],a:all||S.open.includes(i)?x:undefined,d:S.tips.includes(i)?q.d[i]:undefined}))});
       o.traps=q.t.map((n,i)=>({p:TRAPS[i],fell:S.fell.includes(i),n:all||S.fell.includes(i)?n:undefined}));
     }
+    if(S.v=='q'&&this.q().kind){
+      // Players see the cards only: which one is a trap, and what each is worth, stays on the server
+      const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;o.kind=q.kind;
+      o.cards=S.ord.map(k=>{const trap=k>9,i=trap?k-10:k,up=trap?S.fell.includes(i):S.open.includes(i),see=all||up;
+        return{k:q.k[k],up,who:trap?undefined:S.who[i],trap:see?trap:undefined,p:see?(trap?-TRAPS[i]:pts(i)):undefined,a:see?(trap?q.t[i]:q.a[i]):undefined,d:!trap&&S.tips.includes(i)?q.d[i]:undefined}});
+      delete o.a}
     if(role=='screen')o.used=this.used;
     return o;
   }
 }
-module.exports={Game,C};
+module.exports={Game,C,PICS};

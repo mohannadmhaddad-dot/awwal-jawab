@@ -1,7 +1,9 @@
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{WebSocketServer}=require('ws'),{Game}=require('./game');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{WebSocketServer}=require('ws'),{Game,PICS}=require('./game');
 const PUB=path.join(__dirname,'public'),TYPES={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2'};
 const files=new Map(fs.readdirSync(PUB).map(f=>['/'+f,{b:fs.readFileSync(path.join(PUB,f)),t:TYPES[path.extname(f)]+(f.endsWith('.woff2')?'':'; charset=utf-8'),font:f.endsWith('.woff2')}]));
 files.set('/',files.get('/index.html'));files.set('/host',files.get('/host.html'));
+const PT={'.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
+for(const[u,f]of PICS)files.set(u,{b:fs.readFileSync(f),t:PT[path.extname(f)],font:true});
 const server=http.createServer((q,s)=>{
   const p=q.url.split('?')[0];if(p=='/poll'&&q.method=='POST')return poll(q,s);if(p=='/healthz'){s.end('ok');return}
   const f=files.get(p);if(!f){s.writeHead(404,{'content-type':'text/plain'});s.end('Not found');return}
