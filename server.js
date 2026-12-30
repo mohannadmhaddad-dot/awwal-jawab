@@ -11,13 +11,14 @@ const server=http.createServer((q,s)=>{
 const rooms=new Map(),MAX=2000,IDLE=3*3600e3,AB='ABCDEFGHJKMNPQRSTUVWXYZ';
 const key=()=>crypto.randomBytes(9).toString('base64url');
 const newRoom=used=>{let code;do code=Array.from({length:4},()=>AB[crypto.randomInt(AB.length)]).join('');while(rooms.has(code));
-  const r={code,sk:key(),hk:key(),g:new Game(used),on:new Set(),ver:1,ts:Date.now()};rooms.set(code,r);return r};
+  const r={code,sk:key(),hk:key(),g:new Game(used),on:new Set(),seen:[],ver:1,ts:Date.now()};rooms.set(code,r);return r};
 const same=(a,b)=>typeof a=='string'&&a.length==b.length&&crypto.timingSafeEqual(Buffer.from(a.padEnd(64)),Buffer.from(b.padEnd(64)));
 const GRACE=2000; // the host needs a moment to tap an answer said at the last second
 const tell=r=>{const host=[...r.on].some(w=>w.role=='host');
   if(!host&&!r.g.solo||!r.on.size)r.g.pause();
   clearTimeout(r.tm);if(r.g.dl)r.tm=setTimeout(()=>{r.ver++;r.g.timeout();tell(r)},Math.max(0,r.g.dl-Date.now())+GRACE);
-  for(const w of r.on)w.send(JSON.stringify({k:'s',ver:r.ver,host,s:r.g.view(w.role)}))};
+  for(const w of r.on)tell1(w,host)};
+const tell1=(w,host=[...w.room.on].some(x=>x.role=='host'))=>w.send(JSON.stringify({k:'s',ver:w.room.ver,host,s:w.room.g.view(w.role)}));
 // One client, whether it came by WebSocket or by polling, has send(), role, room and n
 const handle=(w,m)=>{
   if(++w.n>40||!m||typeof m!='object')return;
@@ -30,7 +31,10 @@ const handle=(w,m)=>{
     w.room=r;r.on.add(w);r.ts=Date.now();
     if(w.role=='screen')w.send(JSON.stringify({k:'room',code:r.code,key:r.sk,hk:r.hk}));
     return tell(r)}
+  if(m.k=='ping')return tell1(w);
   if(m.k=='act'){const r=w.room;r.ts=Date.now();
+    // A tap that is sent again after a lost connection counts once
+    if(typeof m.id=='string'){const id=m.id.slice(0,24);if(r.seen.includes(id))return tell(r);r.seen.push(id);if(r.seen.length>50)r.seen.shift()}
     // A tap made on an old picture of the game (double tap, resend) is dropped
     if(w.role=='host'&&m.ver!==r.ver)return tell(r);
     r.ver++;r.g.act(w.role,m);tell(r)}};

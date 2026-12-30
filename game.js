@@ -26,7 +26,7 @@ class Game{
     this.used={};
     if(used&&typeof used=='object')for(let i=0;i<C.length;i++)if(int(used[i],C[i].q.length+1))this.used[i]=used[i];
     this.dl=0;this.rest=0; // turn clock: dl = deadline while running, rest = ms left while stopped
-    this.bo={mid:shuffle(B.mid.length),hard:shuffle(B.hard.length)};this.bn={mid:0,hard:0};
+    this.bo={mid:shuffle(B.mid.length),hard:shuffle(B.hard.length)};this.bn={mid:0,hard:0};this.rid=0;
     this.hist=[];this.solo=false;this.peek=false;
     this.S={v:'home',t:['الفريق الفيروزي','الفريق الأحمر'],col:[0,1],sec:30,sc:[0,0],n:6,r:0,turn:0,g:[]};
   }
@@ -47,16 +47,16 @@ class Game{
   // Who plays after team t
   after(t){const S=this.S,o=1-t;if(S.out[o])return t;if(S.skip===o){S.skip=null;return t}return o}
   // Deal the question: a fresh board for question qi of category c
-  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null});this.arm(false)}
+  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null,res:null});this.arm(false)}
   canSwap(){const S=this.S;return S.v=='q'&&!S.done&&!S.ask&&!S.offer&&!S.open.length&&!S.fell.length&&!S.h[S.cur].swap&&this.left(S.c)>0}
   swap(){const S=this.S;if(!this.canSwap())return;const t=S.cur,q=this.used[S.c];S.h[t].swap=1;this.used[S.c]=q+1;this.hist=[];this.peek=false;this.deal(S.c,q,t);S.msg=`${S.t[t]} غيّروا السؤال`}
   offer(k){
     const S=this.S,o=S.offer;if(!o||o.kind||!Object.hasOwn(OFFERS,k)||k=='skip'&&!this.canSkip())return;
-    this.save();const lv=OFFERS[k].lv,l=this.bo[lv];o.kind=k;o.q=l[this.bn[lv]++%l.length];this.arm(false);
+    this.save();const lv=OFFERS[k].lv,l=this.bo[lv];o.kind=k;o.q=l[this.bn[lv]++%l.length];this.arm();
   }
   canSkip(){const S=this.S;return !S.done&&!S.out[1-S.offer.t]}
   bonus(ok,late){
-    const S=this.S,o=S.offer;if(!o?.kind)return;this.save();const{lv,p}=OFFERS[o.kind],t=o.t,a=B[lv][o.q].a;S.offer=null;
+    const S=this.S,o=S.offer;if(!o?.kind)return;this.save();const{lv,p}=OFFERS[o.kind],t=o.t,a=B[lv][o.q].a;S.offer=null;S.res={id:++this.rid,t,ok,late:!!late,kind:o.kind,p,a};
     if(!ok)S.msg=`${late?'خلص الوقت':'جواب غلط'}. الجواب: ${a}`;
     else{S.sc[t]+=p;S.msg=`صح! ${a}. ${S.t[t]} +${p}`;
       if(o.kind=='take'){S.sc[1-t]-=p;S.msg+=`، ${S.t[1-t]} -${p}`}
@@ -136,7 +136,7 @@ class Game{
     if(S.v=='q'){
       const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;
       Object.assign(o,{clock:S.sec&&(this.dl||this.rest)?{run:!!this.dl,ms:this.dl?Math.max(0,this.dl-Date.now()):this.rest}:null,cat:C[S.c].n,q:q.q,out:S.out,cur:S.cur,done:S.done,shown:S.shown,ask:S.ask,msg:S.msg,two:S.two,aid:S.aid,hinted:S.hinted,used2:S.h.map(x=>!!x.two),
-        canVar:!!(S.last&&!S.ask&&!S.h[S.last.t].var),lastT:S.last?.t,undo:!!this.hist.length,canSwap:this.canSwap(),streak:S.streak,peek:this.peek,varp:VARP,
+        canVar:!!(S.last&&!S.ask&&!S.h[S.last.t].var),lastT:S.last?.t,undo:!!this.hist.length,canSwap:this.canSwap(),res:S.res,streak:S.streak,peek:this.peek,varp:VARP,
         a:q.a.map((x,i)=>({p:pts(i),open:S.open.includes(i),who:S.who[i],a:all||S.open.includes(i)?x:undefined,d:S.tips.includes(i)?q.d[i]:undefined}))});
       o.traps=q.t.map((n,i)=>({p:TRAPS[i],fell:S.fell.includes(i),n:all||S.fell.includes(i)?n:undefined}));
     }

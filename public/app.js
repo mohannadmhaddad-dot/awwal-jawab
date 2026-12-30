@@ -32,9 +32,13 @@ let roll=0;const rollScores=now=>{cancelAnimationFrame(roll);const from=[...show
 let fxT;const trapFx=(x,team,i)=>{const f=document.getElementById('fx');f.style.cssText=teamVars(s);f.innerHTML=`<div>${bomb}<b>فخ!</b><strong>${esc(x.n)}</strong><em><bdi dir="ltr">-${+x.p}</bdi></em><span class="t${i}">${esc(team)}</span></div>`;f.hidden=false;document.body.classList.add('shake');
   clearTimeout(fxT);fxT=setTimeout(()=>{f.hidden=true;document.body.classList.remove('shake')},2600)};
 document.getElementById('fx').onclick=()=>{document.getElementById('fx').hidden=true;document.body.classList.remove('shake')};
+// The result of an offer, big enough that nobody misses it
+const offerFx=(r,b)=>{const f=document.getElementById('fx'),o=b.t[1-r.t],g=r.ok?`<em><bdi dir="ltr">+${+r.p}</bdi></em><span class="t${r.t}">${esc(b.t[r.t])}</span>${r.kind=='take'?`<em class="neg"><bdi dir="ltr">-${+r.p}</bdi></em><span class="t${1-r.t}">${esc(o)}</span>`:r.kind=='skip'?`<span class="t${1-r.t}">${esc(o)} خسروا دورهم</span>`:''}`:'<span>ما في خصم</span>';
+  f.style.cssText=teamVars(b);f.innerHTML=`<div><b class="${r.ok?'yes':''}">${r.ok?'صح!':r.late?'خلص الوقت!':'غلط!'}</b><strong>${esc(r.a)}</strong>${g}</div>`;f.hidden=false;clearTimeout(fxT);fxT=setTimeout(()=>f.hidden=true,3200)};
 const live=(a,b)=>{ // a = picture before, b = after
   const same=a&&a.v=='q'&&b.v=='q'&&a.r==b.r;
   if(same){const i=b.traps.findIndex((x,k)=>x.fell&&!a.traps[k].fell);if(i>=0&&a.traps.filter(x=>x.fell).length<b.traps.filter(x=>x.fell).length){const t=b.sc[0]<a.sc[0]?0:1;trapFx(b.traps[i],b.t[t],t)}}
+  if(same&&b.res&&b.res.id>(a.res?.id||0))offerFx(b.res,b);
   rollScores(!a||a.v!='q'&&b.v!='q')};
 const net=connect(()=>room?{k:'join',code:room.code,key:room.key}:{k:'new',used:get('aj-used')||{}},m=>{
   if(m.k=='room'){room={code:m.code,key:m.key};hk=m.hk;put('aj-room',room)}
