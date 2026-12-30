@@ -7,10 +7,10 @@ const picture=k=>{const f=fs.readdirSync(path.join(__dirname,'pics')).find(f=>f.
   const u='/p/'+crypto.createHash('sha256').update(SALT+f).digest('hex').slice(0,16)+path.extname(f);PICS.set(u,path.join(__dirname,'pics',f));return u};
 for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim().split('\n')){
   if(l[0]=='#'){C.push({n:l.slice(1),q:[]});continue}
-  const card=/^@(img|clue) /.exec(l),[m,t]=(card?l.slice(card[0].length):l).split('!'),[q,...a]=m.split('|');
+  const card=/^@(img|clue) /.exec(l),find=l.startsWith('@find '),[m,t]=(card?l.slice(card[0].length):find?l.slice(6):l).split('!'),[q,...a]=m.split('|');
   // A card question shows its 13 cards face up, mixed, traps included: "picture or clue=answer~hint"
   const cut=x=>{const[k,v]=card?x.split('='):['',x],[n,d]=v.split('~');return{k:card&&card[1]=='img'?picture(k):k,n,d}},A=a.map(cut),B=t.split('|').map(cut);
-  C.at(-1).q.push({q,kind:card?.[1],a:A.map(x=>x.n),d:A.map(x=>x.d),t:B.map(x=>x.n),k:[...A,...B].map(x=>x.k)});
+  C.at(-1).q.push({q,find,kind:card?.[1],a:A.map(x=>x.n),d:A.map(x=>x.d),t:B.map(x=>x.n),k:[...A,...B].map(x=>x.k)});
 }
 // Bonus questions for the offer a team gets after three correct answers in a row
 const B={mid:[],hard:[]};{let k;for(const l of fs.readFileSync(path.join(__dirname,'bonus.txt'),'utf8').trim().split('\n'))if(l[0]=='#')k=l.includes('صعب')?'hard':'mid';else{const[q,a]=l.split('|');B[k].push({q,a})}}
@@ -20,6 +20,27 @@ const COLORS=8,SECS=[0,20,30,45];
 const shuffle=n=>{const l=[...Array(n).keys()];for(let i=n-1;i;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
 const rnd=l=>l[Math.random()*l.length|0];
 const int=(x,max)=>Number.isInteger(x)&&x>=0&&x<max;
+
+// Word search board. Words are hidden with their first letter first; the later (dearer) the word, the harder its direction.
+// Cells run right to left, so [1,0] reads normally and [-1,0] is backwards.
+const GW=13,GH=10,EASY=[[1,0]],MID=[[0,1]],HARD=[[1,1],[-1,1]],TOP=[[-1,0],[0,-1],[1,-1],[-1,-1]],LETTERS='ابتثجحخدذرزسشصضطظعغفقكلمنهوي';
+const plain=w=>w.replace(/[أإآ]/g,'ا');
+const line=(x,y,[dx,dy],n)=>{const X=x+dx*(n-1),Y=y+dy*(n-1);return x<0||y<0||x>=GW||y>=GH||X<0||Y<0||X>=GW||Y>=GH?null:Array.from({length:n},(_,k)=>(y+dy*k)*GW+x+dx*k)};
+const times=(g,w)=>{let c=0;for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)if(g[y*GW+x]==w[0])for(const d of[...EASY,...MID,...HARD,...TOP]){const l=line(x,y,d,w.length);if(l&&l.every((p,k)=>g[p]==w[k]))c++}return c};
+const board=q=>{
+  const W=[...q.a,...q.t].map(plain),way=i=>i>9?[...EASY,...MID,...HARD]:i<3?EASY:i<6?MID:i<8?HARD:TOP;
+  // Bounded: after 300 tries the last full board is used, even if a word can be read in a second place
+  let last;for(let tries=0;tries<300||!last;tries++){if(tries>3000)throw Error('cannot build a board for '+q.q);const g=Array(GW*GH).fill(''),at=[];
+    const fit=[...W.keys()].sort((a,b)=>W[b].length-W[a].length).every(i=>{
+      for(let n=0;n<200;n++){const l=line(Math.random()*GW|0,Math.random()*GH|0,rnd(way(i)),W[i].length);
+        if(l&&l.every((p,k)=>!g[p]||g[p]==W[i][k])&&l.some(p=>!g[p])){l.forEach((p,k)=>g[p]=W[i][k]);at[i]=l;return true}}
+      return false});
+    if(!fit)continue;
+    for(let n=0;n<30;n++){const f=g.map(c=>c||LETTERS[Math.random()*LETTERS.length|0]);last={l:f.join(''),at};if(W.every(w=>times(f,w)==1))return last}}
+  return last};
+
+// A question whose words cannot be hidden cleanly stops the server at start, not in the middle of a game
+for(const c of C)for(const q of c.q)if(q.find){const W=[...q.a,...q.t].map(plain);if(W.some((w,i)=>w==[...w].reverse().join('')||W.some((v,j)=>i!=j&&(v.includes(w)||v.includes([...w].reverse().join(''))))))throw Error('bad word search: '+q.q);board(q)}
 
 class Game{
   constructor(used){
@@ -47,7 +68,7 @@ class Game{
   // Who plays after team t
   after(t){const S=this.S,o=1-t;if(S.out[o])return t;if(S.skip===o){S.skip=null;return t}return o}
   // Deal the question: a fresh board for question qi of category c
-  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null,res:null});this.arm(false)}
+  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null,res:null,grid:C[c].q[qi].find?board(C[c].q[qi]):null});this.arm(false)}
   canSwap(){const S=this.S;return S.v=='q'&&!S.done&&!S.ask&&!S.offer&&!S.open.length&&!S.fell.length&&!S.h[S.cur].swap&&this.left(S.c)>0}
   swap(){const S=this.S;if(!this.canSwap())return;const t=S.cur,q=this.used[S.c];S.h[t].swap=1;this.used[S.c]=q+1;this.hist=[];this.peek=false;this.deal(S.c,q,t);S.msg=`${S.t[t]} غيّروا السؤال`}
   offer(k){
@@ -148,6 +169,10 @@ class Game{
       o.cards=S.ord.map(k=>{const trap=k>9,i=trap?k-10:k,up=trap?S.fell.includes(i):S.open.includes(i),see=all||up;
         return{k:q.k[k],up,who:trap?undefined:S.who[i],trap:see?trap:undefined,p:see?(trap?-TRAPS[i]:pts(i)):undefined,a:see?(trap?q.t[i]:q.a[i]):undefined,d:!trap&&S.tips.includes(i)?q.d[i]:undefined}});
       delete o.a}
+    if(S.v=='q'&&S.grid){
+      // Only the places of words already found leave the server
+      const m=[];S.grid.at.forEach((l,i)=>{const trap=i>9,up=trap?S.fell.includes(i-10):S.open.includes(i);if(up||S.shown||role=='host')m.push([l,trap?'bad':up?'w'+S.who[i]:'late'])});
+      o.grid={w:GW,l:S.grid.l,m}}
     if(role=='screen')o.used=this.used;
     return o;
   }

@@ -17,3 +17,5 @@ Traps are correct answers that are not among the ten. Flags come from flag-icons
 
 `bonus.txt` holds the bonus questions (`#متوسط` and `#صعب`, each line `question|answer`). A team that gives three correct answers in a row picks one of three offers.
 Each team can change the question once per game, before the first correct answer. Animal photos: see `pics-CREDITS.txt`.
+
+`@find ` before a normal question line makes a word search: the ten answers and the three traps are hidden in a fresh letter board each time. Single words of 3 to 9 letters; none may contain another.
