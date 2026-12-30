@@ -1,11 +1,11 @@
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{WebSocketServer}=require('ws'),{Game}=require('./game');
-const PUB=path.join(__dirname,'public'),TYPES={'.html':'text/html','.css':'text/css','.js':'text/javascript'};
-const files=new Map(fs.readdirSync(PUB).map(f=>['/'+f,{b:fs.readFileSync(path.join(PUB,f)),t:TYPES[path.extname(f)]+'; charset=utf-8'}]));
+const PUB=path.join(__dirname,'public'),TYPES={'.html':'text/html','.css':'text/css','.js':'text/javascript','.woff2':'font/woff2'};
+const files=new Map(fs.readdirSync(PUB).map(f=>['/'+f,{b:fs.readFileSync(path.join(PUB,f)),t:TYPES[path.extname(f)]+(f.endsWith('.woff2')?'':'; charset=utf-8'),font:f.endsWith('.woff2')}]));
 files.set('/',files.get('/index.html'));files.set('/host',files.get('/host.html'));
 const server=http.createServer((q,s)=>{
   const p=q.url.split('?')[0];if(p=='/poll'&&q.method=='POST')return poll(q,s);if(p=='/healthz'){s.end('ok');return}
   const f=files.get(p);if(!f){s.writeHead(404,{'content-type':'text/plain'});s.end('Not found');return}
-  s.writeHead(200,{'content-type':f.t,'cache-control':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});s.end(f.b)});
+  s.writeHead(200,{'content-type':f.t,'cache-control':f.font?'public,max-age=2592000':'no-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer'});s.end(f.b)});
 const rooms=new Map(),MAX=2000,IDLE=3*3600e3,AB='ABCDEFGHJKMNPQRSTUVWXYZ';
 const key=()=>crypto.randomBytes(9).toString('base64url');
 const newRoom=used=>{let code;do code=Array.from({length:4},()=>AB[crypto.randomInt(AB.length)]).join('');while(rooms.has(code));

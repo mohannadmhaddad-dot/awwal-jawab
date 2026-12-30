@@ -17,7 +17,7 @@ class Game{
     if(used&&typeof used=='object')for(let i=0;i<C.length;i++)if(int(used[i],C[i].q.length+1))this.used[i]=used[i];
     this.dl=0;this.rest=0; // turn clock: dl = deadline while running, rest = ms left while stopped
     this.hist=[];this.solo=false;this.peek=false;
-    this.S={v:'home',t:['الفريق الأزرق','الفريق الأخضر'],col:[0,1],sec:30,sc:[0,0],n:6,r:0,turn:0,g:[]};
+    this.S={v:'home',t:['الفريق الفيروزي','الفريق البرتقالي'],col:[0,1],sec:30,sc:[0,0],n:6,r:0,turn:0,g:[]};
   }
   // Clock. A new turn starts it; the first turn waits for the host, who reads the question first.
   arm(run=true){const S=this.S;this.dl=0;this.rest=0;if(!S.sec||S.v!='q'||S.done||S.ask)return;if(run)this.dl=Date.now()+S.sec*1000;else this.rest=S.sec*1000}
