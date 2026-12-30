@@ -67,3 +67,4 @@ button.trap{background:var(--ink)}details h3{font-size:20px;border-top:3px solid
 .stat{font-weight:800;color:var(--sun);text-align:center;margin:8px 0}
 .end{text-align:center;display:grid;gap:18px;justify-items:center}.end h1{font-size:clamp(42px,10vw,76px);overflow-wrap:anywhere}.end svg{height:230px}
 .code{font:400 64px/1 Lalezar,sans-serif;letter-spacing:.12em;direction:ltr;color:var(--sun)}.off{background:var(--sun);color:var(--ink);text-align:center;font-weight:800;padding:8px;position:sticky;top:0;z-index:2}
+.trapl button{background:var(--ink);color:#fff}.trapl b{color:var(--sun)}

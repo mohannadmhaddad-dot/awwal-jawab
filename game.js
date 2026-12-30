@@ -1,6 +1,6 @@
 // Game rules. Runs only on the server, so players never receive hidden answers.
 const fs=require('fs'),path=require('path');
-const QS=3,TRAP=50,VARP=30,pts=i=>(i+1)*10;
+const QS=3,TRAPS=[30,60,90],VARP=30,pts=i=>(i+1)*10;
 const C=[];
 for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim().split('\n')){
   if(l[0]=='#'){C.push({n:l.slice(1),q:[]});continue}
@@ -26,10 +26,11 @@ class Game{
   answer(kind,i){
     const S=this.S;if(S.v!='q'||S.done||S.ask)return;
     if(kind=='ok'&&(!int(i,10)||S.open.includes(i)))return;
+    if(kind=='trap'&&(!int(i,TRAPS.length)||S.fell.includes(i)))return;
     this.save();const t=S.cur;S.last=null;
     if(kind=='ok'){S.open.push(i);S.sc[t]+=pts(i);S.msg=`${S.t[t]} +${pts(i)}`}
     else if(kind=='x'){S.last={t};S.msg='جواب مو بالقائمة'}
-    else{S.sc[t]-=TRAP;S.two=false;S.msg=`فخ! ${S.t[t]} خسروا ${TRAP}`}
+    else{S.fell.push(i);S.sc[t]-=TRAPS[i];S.two=false;S.msg=`فخ! «${this.q().t[i]}»، ${S.t[t]} -${TRAPS[i]}`}
     if(S.two)S.two=false;
     else{S.aid='';S.cur=S.out[1-t]?t:1-t}
     S.done=S.shown=S.open.length==10;
@@ -66,7 +67,7 @@ class Game{
       if(a=='peek'&&this.solo){this.peek=!this.peek;return}
     }
     if(a=='pick'&&S.v=='board'){const z=S.g[i];if(!z||z.done)return;z.done=true;this.used[z.c]=z.q+1;S.r++;this.hist=[];this.peek=false;
-      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],out:[false,false],cur:(S.r-1)%2,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});return}
+      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],out:[false,false],fell:[],cur:(S.r-1)%2,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});return}
     if(S.v!='q')return;
     if(a=='hint'||a=='two')return this.help(a);
     if(a=='var'){if(S.last&&!S.ask&&!S.h[S.last.t].var){this.save();S.ask=true}return}
@@ -87,7 +88,7 @@ class Game{
       Object.assign(o,{cat:C[S.c].n,q:q.q,out:S.out,cur:S.cur,done:S.done,shown:S.shown,ask:S.ask,msg:S.msg,two:S.two,aid:S.aid,hinted:S.hinted,used2:S.h.map(x=>!!x.two),
         canVar:!!(S.last&&!S.ask&&!S.h[S.last.t].var),lastT:S.last?.t,undo:!!this.hist.length,peek:this.peek,varp:VARP,
         a:q.a.map((x,i)=>({p:pts(i),open:S.open.includes(i),a:all||S.open.includes(i)?x:undefined,d:S.tips.includes(i)?q.d[i]:undefined}))});
-      if(all)o.traps=q.t;
+      o.traps=q.t.map((n,i)=>({p:TRAPS[i],fell:S.fell.includes(i),n:all||S.fell.includes(i)?n:undefined}));
     }
     if(role=='screen')o.used=this.used;
     return o;
