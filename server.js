@@ -9,10 +9,10 @@ const server=http.createServer((q,s)=>{
 const rooms=new Map(),MAX=2000,IDLE=3*3600e3,AB='ABCDEFGHJKMNPQRSTUVWXYZ';
 const key=()=>crypto.randomBytes(9).toString('base64url');
 const newRoom=used=>{let code;do code=Array.from({length:4},()=>AB[crypto.randomInt(AB.length)]).join('');while(rooms.has(code));
-  const r={code,sk:key(),hk:key(),g:new Game(used),on:new Set(),ts:Date.now()};rooms.set(code,r);return r};
+  const r={code,sk:key(),hk:key(),g:new Game(used),on:new Set(),ver:1,ts:Date.now()};rooms.set(code,r);return r};
 const same=(a,b)=>typeof a=='string'&&a.length==b.length&&crypto.timingSafeEqual(Buffer.from(a.padEnd(64)),Buffer.from(b.padEnd(64)));
 const tell=r=>{const host=[...r.on].some(w=>w.role=='host');
-  for(const w of r.on)w.send(JSON.stringify({k:'s',host,s:r.g.view(w.role)}))};
+  for(const w of r.on)w.send(JSON.stringify({k:'s',ver:r.ver,host,s:r.g.view(w.role)}))};
 // One client, whether it came by WebSocket or by polling, has send(), role, room and n
 const handle=(w,m)=>{
   if(++w.n>40||!m||typeof m!='object')return;
@@ -25,7 +25,10 @@ const handle=(w,m)=>{
     w.room=r;r.on.add(w);r.ts=Date.now();
     if(w.role=='screen')w.send(JSON.stringify({k:'room',code:r.code,key:r.sk,hk:r.hk}));
     return tell(r)}
-  if(m.k=='act'){w.room.ts=Date.now();w.room.g.act(w.role,m);tell(w.room)}};
+  if(m.k=='act'){const r=w.room;r.ts=Date.now();
+    // A tap made on an old picture of the game (double tap, resend) is dropped
+    if(w.role=='host'&&m.ver!==r.ver)return tell(r);
+    r.ver++;r.g.act(w.role,m);tell(r)}};
 const leave=w=>{const r=w.room;if(r&&r.on.delete(w))tell(r)};
 const wss=new WebSocketServer({server,path:'/ws',maxPayload:4096});
 wss.on('connection',w=>{

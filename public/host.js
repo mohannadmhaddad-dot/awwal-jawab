@@ -1,17 +1,17 @@
 const[code,key]=location.hash.slice(1).split('.');
 const btn=(a,n,cl='',dis)=>`<button data-a="${a}" class="${cl}" ${dis?'disabled':''}>${n}</button>`;
 const gone=t=>app.innerHTML=`<div class="mids"><h1>شاشة المقدّم</h1><p>${t}</p></div>`;
-let lastV='';
+let lastV='',ver=0,tapped=0;
 function draw(s){
   const nm=i=>esc(s.t[i]);
   let h=`<h1 style="font-size:34px">شاشة المقدّم</h1><p><b>${nm(0)}: ${num(s.sc[0])}</b>، <b>${nm(1)}: ${num(s.sc[1])}</b></p>`;
   if(s.v=='board')h+=`<h2>${nm(s.turn)} يختارون فئة</h2><div class="hl">${s.g.map((z,i)=>z.done?'':`<button data-a="pick" data-i="${i}">${esc(z.n)}</button>`).join('')}</div>`;
-  else if(s.v=='q')h+=`<p class="cat" style="text-align:start">${esc(s.cat)}</p><h2>${esc(s.q)}</h2><p>${s.done?'انتهى السؤال':s.ask?`${nm(s.lastT)} يعترضون`:`دور ${nm(s.cur)}. اضغط الجواب إذا قالوه.`}</p>
+  else if(s.v=='q')h+=`<p class="cat" style="text-align:start">${esc(s.cat)}</p><h2>${esc(s.q)}</h2><p>${s.done?s.shown?'انتهى السؤال':'الفريقين ما عاد عندهم أجوبة. اكشف الباقي إذا طلبوا.':s.ask?`${nm(s.lastT)} يعترضون`:`دور ${nm(s.cur)}. اضغط الجواب إذا قالوه.`}</p>
 <div class="hl">${s.a.map((x,i)=>`<button data-a="ok" data-i="${i}" class="${x.open?'on':''}" ${x.open||s.done||s.ask?'disabled':''}>${esc(x.a)}<b>${x.p}</b></button>`).join('')}</div>
 <p class="traps" style="margin:0 0 14px"><b>الفخاخ:</b> ${s.traps.map(esc).join('، ')}</p>
-<div class="row acts">${s.ask?btn('vok',`الاعتراض مقبول (+${s.varp})`,'go')+btn('vno','الاعتراض مرفوض'):s.done?btn('next',s.r>=s.n?'النتيجة':'الفئة الجاية','go'):btn('x','مو بالقائمة','go')+btn('trap','وقع بالفخ','trap')+btn('hint','تلميح','',s.hinted[s.cur]||s.aid)+btn('two','جوابين','',s.used2[s.cur]||s.aid)}${s.canVar?btn('var','اعتراض VAR'):''}${btn('undo','تراجع','',!s.undo)}</div>`;
+<div class="row acts">${s.ask?btn('vok',`الاعتراض مقبول (+${s.varp})`,'go')+btn('vno','الاعتراض مرفوض'):s.done?(s.shown?btn('next',s.r>=s.n?'النتيجة':'الفئة الجاية','go'):btn('show','اكشف باقي الأجوبة','go')):btn('x','مو بالقائمة','go')+btn('trap','وقع بالفخ','trap')+btn('give','ما عندهم أجوبة')+btn('hint','تلميح','',s.hinted[s.cur]||s.aid)+btn('two','جوابين','',s.used2[s.cur]||s.aid)}${s.canVar?btn('var','اعتراض VAR'):''}${btn('undo','تراجع','',!s.undo)}</div>`;
   else h+=`<h2>${s.v=='end'?'انتهت اللعبة':'متصل. بانتظار بداية اللعبة على الشاشة'}</h2>`;
   app.innerHTML=h;const v=s.v+s.r;if(v!=lastV){lastV=v;scrollTo(0,0)}}
 if(!code||!key)gone('امسح رمز QR من شاشة اللعبة عشان تدخل.');
-else{const net=connect(()=>({k:'join',code,key}),m=>{if(m.k=='gone'){net.stop();gone('هالرمز انتهى. امسح الرمز الجديد من شاشة اللعبة.')}else if(m.k=='s')draw(m.s)});
-  app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;b.disabled=true;net.act(d.a,d.i!=null?{i:+d.i}:{})})}
+else{const net=connect(()=>({k:'join',code,key}),m=>{if(m.k=='gone'){net.stop();gone('هالرمز انتهى. امسح الرمز الجديد من شاشة اللعبة.')}else if(m.k=='s'){ver=m.ver;draw(m.s)}});
+  app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||Date.now()-tapped<500)return;tapped=Date.now();const d=b.dataset;b.disabled=true;net.act(d.a,d.i!=null?{i:+d.i,ver}:{ver})})}

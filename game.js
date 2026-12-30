@@ -1,6 +1,6 @@
 // Game rules. Runs only on the server, so players never receive hidden answers.
 const fs=require('fs'),path=require('path');
-const QS=3,TRY=3,TRAP=50,VARP=30,pts=i=>(i+1)*10;
+const QS=3,TRAP=50,VARP=30,pts=i=>(i+1)*10;
 const C=[];
 for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim().split('\n')){
   if(l[0]=='#'){C.push({n:l.slice(1),q:[]});continue}
@@ -29,10 +29,16 @@ class Game{
     this.save();const t=S.cur;S.last=null;
     if(kind=='ok'){S.open.push(i);S.sc[t]+=pts(i);S.msg=`${S.t[t]} +${pts(i)}`}
     else if(kind=='x'){S.last={t};S.msg='جواب مو بالقائمة'}
-    else{S.sc[t]-=TRAP;S.left[t]=0;S.two=false;S.msg=`فخ! ${S.t[t]} خسروا ${TRAP}`}
+    else{S.sc[t]-=TRAP;S.two=false;S.msg=`فخ! ${S.t[t]} خسروا ${TRAP}`}
     if(S.two)S.two=false;
-    else{S.aid='';if(S.left[t])S.left[t]--;S.cur=S.left[1-t]?1-t:t}
-    S.done=!S.left[0]&&!S.left[1]||S.open.length==10;
+    else{S.aid='';S.cur=S.out[1-t]?t:1-t}
+    S.done=S.shown=S.open.length==10;
+  }
+  // The team whose turn it is has no more answers. The question ends only when both teams say so.
+  give(){
+    const S=this.S,t=S.cur;if(S.v!='q'||S.done||S.ask)return;
+    this.save();S.out[t]=true;S.two=false;S.aid='';S.msg=`${S.t[t]} ما عاد عندهم أجوبة`;
+    if(S.out[1-t])S.done=true;else S.cur=1-t;
   }
   help(a){
     const S=this.S,c=S.cur;if(S.v!='q'||S.aid||S.done||S.ask)return;
@@ -60,12 +66,14 @@ class Game{
       if(a=='peek'&&this.solo){this.peek=!this.peek;return}
     }
     if(a=='pick'&&S.v=='board'){const z=S.g[i];if(!z||z.done)return;z.done=true;this.used[z.c]=z.q+1;S.r++;this.hist=[];this.peek=false;
-      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],left:[TRY,TRY],cur:(S.r-1)%2,done:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});return}
+      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],out:[false,false],cur:(S.r-1)%2,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});return}
     if(S.v!='q')return;
     if(a=='hint'||a=='two')return this.help(a);
     if(a=='var'){if(S.last&&!S.ask&&!S.h[S.last.t].var){this.save();S.ask=true}return}
-    if(a=='next'&&S.done){this.hist=[];if(S.r>=S.n)S.v='end';else{S.turn=1-S.turn;S.v='board'}return}
+    if(a=='next'&&S.done&&S.shown){this.hist=[];if(S.r>=S.n)S.v='end';else{S.turn=1-S.turn;S.v='board'}return}
     if(!judge)return;
+    if(a=='give')return this.give();
+    if(a=='show'&&S.done&&!S.ask){S.shown=true;return}
     if(a=='ok'||a=='x'||a=='trap')return this.answer(a,i);
     if(a=='vok'||a=='vno')return this.verdict(a=='vok');
     if(a=='undo'&&this.hist.length)this.S=JSON.parse(this.hist.pop());
@@ -75,8 +83,8 @@ class Game{
     if(S.v=='pick')Object.assign(o,{by:this.nextBy(),cats:C.map((k,i)=>({n:k.n,by:S.g.find(z=>z.c==i)?.by,out:(this.used[i]||0)>=QS}))});
     if(S.v=='board')o.g=S.g.map(z=>({n:C[z.c].n,by:z.by,done:!!z.done}));
     if(S.v=='q'){
-      const q=this.q(),all=role=='host'||S.done||this.solo&&this.peek;
-      Object.assign(o,{cat:C[S.c].n,q:q.q,left:S.left,cur:S.cur,done:S.done,ask:S.ask,msg:S.msg,two:S.two,aid:S.aid,hinted:S.hinted,used2:S.h.map(x=>!!x.two),
+      const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;
+      Object.assign(o,{cat:C[S.c].n,q:q.q,out:S.out,cur:S.cur,done:S.done,shown:S.shown,ask:S.ask,msg:S.msg,two:S.two,aid:S.aid,hinted:S.hinted,used2:S.h.map(x=>!!x.two),
         canVar:!!(S.last&&!S.ask&&!S.h[S.last.t].var),lastT:S.last?.t,undo:!!this.hist.length,peek:this.peek,varp:VARP,
         a:q.a.map((x,i)=>({p:pts(i),open:S.open.includes(i),a:all||S.open.includes(i)?x:undefined,d:S.tips.includes(i)?q.d[i]:undefined}))});
       if(all)o.traps=q.t;
