@@ -12,3 +12,8 @@
 A line starting with `@img ` or `@clue ` is a card question: `question|key=answer~hint|…(10)!key=trap|key=trap|key=trap`.
 For `@img` the key is a file name in `pics/` without its extension (svg, png, jpg, webp). For `@clue` it is the text shown on the card.
 Traps are correct answers that are not among the ten. Flags come from flag-icons (MIT, see `pics-LICENSE.txt`).
+
+## Offers and changing the question
+
+`bonus.txt` holds the bonus questions (`#متوسط` and `#صعب`, each line `question|answer`). A team that gives three correct answers in a row picks one of three offers.
+Each team can change the question once per game, before the first correct answer. Animal photos: see `pics-CREDITS.txt`.

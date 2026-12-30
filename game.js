@@ -12,6 +12,10 @@ for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim
   const cut=x=>{const[k,v]=card?x.split('='):['',x],[n,d]=v.split('~');return{k:card&&card[1]=='img'?picture(k):k,n,d}},A=a.map(cut),B=t.split('|').map(cut);
   C.at(-1).q.push({q,kind:card?.[1],a:A.map(x=>x.n),d:A.map(x=>x.d),t:B.map(x=>x.n),k:[...A,...B].map(x=>x.k)});
 }
+// Bonus questions for the offer a team gets after three correct answers in a row
+const B={mid:[],hard:[]};{let k;for(const l of fs.readFileSync(path.join(__dirname,'bonus.txt'),'utf8').trim().split('\n'))if(l[0]=='#')k=l.includes('صعب')?'hard':'mid';else{const[q,a]=l.split('|');B[k].push({q,a})}}
+// dbl: medium, double points. take: hard, the other team loses the same points. skip: hard, the other team loses its turn
+const OFFERS={dbl:{lv:'mid',p:80},take:{lv:'hard',p:60},skip:{lv:'hard',p:60}},STREAK=3;
 const COLORS=8,SECS=[0,20,30,45];
 const shuffle=n=>{const l=[...Array(n).keys()];for(let i=n-1;i;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
 const rnd=l=>l[Math.random()*l.length|0];
@@ -22,16 +26,17 @@ class Game{
     this.used={};
     if(used&&typeof used=='object')for(let i=0;i<C.length;i++)if(int(used[i],C[i].q.length+1))this.used[i]=used[i];
     this.dl=0;this.rest=0; // turn clock: dl = deadline while running, rest = ms left while stopped
+    this.bo={mid:shuffle(B.mid.length),hard:shuffle(B.hard.length)};this.bn={mid:0,hard:0};
     this.hist=[];this.solo=false;this.peek=false;
     this.S={v:'home',t:['الفريق الفيروزي','الفريق الأحمر'],col:[0,1],sec:30,sc:[0,0],n:6,r:0,turn:0,g:[]};
   }
   // Clock. A new turn starts it; the first turn waits for the host, who reads the question first.
-  arm(run=true){const S=this.S;this.dl=0;this.rest=0;if(!S.sec||S.v!='q'||S.done||S.ask)return;if(run)this.dl=Date.now()+S.sec*1000;else this.rest=S.sec*1000}
+  arm(run=true){const S=this.S;this.dl=0;this.rest=0;if(!S.sec||S.v!='q'||(S.offer?!S.offer.kind:S.done||S.ask))return;if(run)this.dl=Date.now()+S.sec*1000;else this.rest=S.sec*1000}
   pause(){if(this.dl){this.rest=Math.max(1000,this.dl-Date.now());this.dl=0}}
   resume(){if(!this.dl&&this.rest){this.dl=Date.now()+this.rest;this.rest=0}}
   timeout(){
-    const S=this.S;if(S.v!='q'||S.done||S.ask)return this.arm(false);
-    this.save();const t=S.cur;S.last=null;S.two=false;S.aid='';S.msg=`خلص وقت ${S.t[t]}`;if(!S.out[1-t])S.cur=1-t;this.arm();
+    const S=this.S;if(S.v=='q'&&S.offer?.kind)return this.bonus(false,true);if(S.v!='q'||S.done||S.ask||S.offer)return this.arm(false);
+    this.save();const t=S.cur;S.last=null;S.two=false;S.aid='';S.msg=`خلص وقت ${S.t[t]}`;S.streak[t]=0;S.cur=this.after(t);this.arm();
   }
   save(){this.hist.push(JSON.stringify(this.S));if(this.hist.length>60)this.hist.shift()}
   left(i){return C[i].q.length-(this.used[i]||0)}
@@ -39,26 +44,48 @@ class Game{
   add(i){this.S.g.push({c:i,q:this.used[i]||0})}
   start(){Object.assign(this.S,{v:'pick',g:[],h:[{},{}],sc:[0,0],r:0,turn:0,msg:''});this.hist=[];if(this.free().length<this.S.n)this.used={}}
   q(){return C[this.S.c].q[this.S.qi]}
+  // Who plays after team t
+  after(t){const S=this.S,o=1-t;if(S.out[o])return t;if(S.skip===o){S.skip=null;return t}return o}
+  // Deal the question: a fresh board for question qi of category c
+  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null});this.arm(false)}
+  canSwap(){const S=this.S;return S.v=='q'&&!S.done&&!S.ask&&!S.offer&&!S.open.length&&!S.fell.length&&!S.h[S.cur].swap&&this.left(S.c)>0}
+  swap(){const S=this.S;if(!this.canSwap())return;const t=S.cur,q=this.used[S.c];S.h[t].swap=1;this.used[S.c]=q+1;this.hist=[];this.peek=false;this.deal(S.c,q,t);S.msg=`${S.t[t]} غيّروا السؤال`}
+  offer(k){
+    const S=this.S,o=S.offer;if(!o||o.kind||!Object.hasOwn(OFFERS,k)||k=='skip'&&!this.canSkip())return;
+    this.save();const lv=OFFERS[k].lv,l=this.bo[lv];o.kind=k;o.q=l[this.bn[lv]++%l.length];this.arm(false);
+  }
+  canSkip(){const S=this.S;return !S.done&&!S.out[1-S.offer.t]}
+  bonus(ok,late){
+    const S=this.S,o=S.offer;if(!o?.kind)return;this.save();const{lv,p}=OFFERS[o.kind],t=o.t,a=B[lv][o.q].a;S.offer=null;
+    if(!ok)S.msg=`${late?'خلص الوقت':'جواب غلط'}. الجواب: ${a}`;
+    else{S.sc[t]+=p;S.msg=`صح! ${a}. ${S.t[t]} +${p}`;
+      if(o.kind=='take'){S.sc[1-t]-=p;S.msg+=`، ${S.t[1-t]} -${p}`}
+      if(o.kind=='skip'){if(S.cur==t)S.skip=1-t;else S.cur=t;S.msg+=`، ${S.t[1-t]} خسروا دورهم`}}
+    this.arm();
+  }
   answer(kind,i){
-    const S=this.S;if(S.v!='q'||S.done||S.ask)return;
+    const S=this.S;if(S.v!='q'||S.done||S.ask||S.offer)return;
     if(kind=='ok'&&(!int(i,10)||S.open.includes(i)))return;
     if(kind=='trap'&&(!int(i,TRAPS.length)||S.fell.includes(i)))return;
     this.save();const t=S.cur;S.last=null;
     if(kind=='ok'){S.open.push(i);S.who[i]=t;S.sc[t]+=pts(i);S.msg=`${S.t[t]} +${pts(i)}`}
     else if(kind=='x'){S.last={t};S.msg=this.q().kind?'جواب غلط':'جواب مو بالقائمة'}
     else{S.fell.push(i);S.sc[t]-=TRAPS[i];S.two=false;S.msg=`فخ! «${this.q().t[i]}»، ${S.t[t]} -${TRAPS[i]}`}
+    S.streak[t]=kind=='ok'?S.streak[t]+1:0;
     if(S.two)S.two=false;
-    else{S.aid='';S.cur=S.out[1-t]?t:1-t}
-    S.done=S.shown=S.open.length==10;this.arm();
+    else{S.aid='';S.cur=this.after(t)}
+    S.done=S.shown=S.open.length==10;
+    if(S.streak[t]==STREAK){S.streak[t]=0;S.offer={t}}
+    this.arm();
   }
   // The team whose turn it is has no more answers. The question ends only when both teams say so.
   give(){
-    const S=this.S,t=S.cur;if(S.v!='q'||S.done||S.ask)return;
-    this.save();S.out[t]=true;S.two=false;S.aid='';S.msg=`${S.t[t]} ما عاد عندهم أجوبة`;
+    const S=this.S,t=S.cur;if(S.v!='q'||S.done||S.ask||S.offer)return;
+    this.save();S.out[t]=true;S.streak[t]=0;S.skip=null;S.two=false;S.aid='';S.msg=`${S.t[t]} ما عاد عندهم أجوبة`;
     if(S.out[1-t])S.done=true;else S.cur=1-t;this.arm();
   }
   help(a){
-    const S=this.S,c=S.cur;if(S.v!='q'||S.aid||S.done||S.ask)return;
+    const S=this.S,c=S.cur;if(S.v!='q'||S.aid||S.done||S.ask||S.offer)return;
     if(a=='two'){if(S.h[c].two)return;this.save();S.h[c].two=1;S.two=true}
     else{const l=[...Array(10).keys()].filter(i=>!S.open.includes(i)&&!S.tips.includes(i)),hard=l.filter(i=>i>2);
       if(S.hinted[c]||!l.length)return;this.save();S.hinted[c]=1;S.tips.push(rnd(hard.length?hard:l))}
@@ -84,15 +111,19 @@ class Game{
       if(a=='peek'&&this.solo){this.peek=!this.peek;return}
     }
     if(a=='pick'&&S.v=='board'){const z=S.g[i];if(!z||z.done)return;z.done=true;this.used[z.c]=z.q+1;S.r++;this.hist=[];this.peek=false;
-      Object.assign(S,{v:'q',c:z.c,qi:z.q,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur:(S.r-1)%2,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:''});this.arm(false);return}
+      this.deal(z.c,z.q,(S.r-1)%2);return}
     if(S.v!='q')return;
+    if(a=='offer')return this.offer(m.i);
+    if(S.offer&&a=='nooffer'&&!S.offer.kind){this.save();S.msg=`${S.t[S.offer.t]} ما بدهم العرض`;S.offer=null;return this.arm()}
+    if(a=='swap')return this.swap();
     if(a=='hint'||a=='two')return this.help(a);
-    if(a=='var'){if(S.last&&!S.ask&&!S.h[S.last.t].var){this.save();S.ask=true;this.arm()}return}
-    if(a=='next'&&S.done&&S.shown){this.hist=[];if(S.r>=S.n)S.v='end';else{S.turn=1-S.turn;S.v='board'}return}
+    if(a=='var'){if(S.last&&!S.ask&&!S.offer&&!S.h[S.last.t].var){this.save();S.ask=true;this.arm()}return}
+    if(a=='next'&&S.done&&S.shown&&!S.offer){this.hist=[];if(S.r>=S.n)S.v='end';else{S.turn=1-S.turn;S.v='board'}return}
     if(!judge)return;
     if(a=='clock'){if(this.dl)this.pause();else this.resume();return}
     if(a=='give')return this.give();
-    if(a=='show'&&S.done&&!S.ask){S.shown=true;return}
+    if(a=='bok'||a=='bno')return this.bonus(a=='bok');
+    if(a=='show'&&!S.offer&&S.done&&!S.ask){S.shown=true;return}
     if(a=='card'){if(this.q().kind&&int(i,13)){const k=S.ord[i];return k<10?this.answer('ok',k):this.answer('trap',k-10)}return}
     if(a=='ok'||a=='x'||a=='trap')return this.answer(a,i);
     if(a=='vok'||a=='vno')return this.verdict(a=='vok');
@@ -105,10 +136,12 @@ class Game{
     if(S.v=='q'){
       const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;
       Object.assign(o,{clock:S.sec&&(this.dl||this.rest)?{run:!!this.dl,ms:this.dl?Math.max(0,this.dl-Date.now()):this.rest}:null,cat:C[S.c].n,q:q.q,out:S.out,cur:S.cur,done:S.done,shown:S.shown,ask:S.ask,msg:S.msg,two:S.two,aid:S.aid,hinted:S.hinted,used2:S.h.map(x=>!!x.two),
-        canVar:!!(S.last&&!S.ask&&!S.h[S.last.t].var),lastT:S.last?.t,undo:!!this.hist.length,peek:this.peek,varp:VARP,
+        canVar:!!(S.last&&!S.ask&&!S.h[S.last.t].var),lastT:S.last?.t,undo:!!this.hist.length,canSwap:this.canSwap(),streak:S.streak,peek:this.peek,varp:VARP,
         a:q.a.map((x,i)=>({p:pts(i),open:S.open.includes(i),who:S.who[i],a:all||S.open.includes(i)?x:undefined,d:S.tips.includes(i)?q.d[i]:undefined}))});
       o.traps=q.t.map((n,i)=>({p:TRAPS[i],fell:S.fell.includes(i),n:all||S.fell.includes(i)?n:undefined}));
     }
+    if(S.v=='q'&&S.offer){const f=S.offer,k=OFFERS[f.kind],b=k&&B[k.lv][f.q];
+      o.cur=f.t;o.offer={t:f.t,kind:f.kind,pts:Object.fromEntries(Object.entries(OFFERS).map(([n,x])=>[n,x.p])),skip:this.canSkip(),q:b?.q,a:b&&(role=='host'||this.solo&&this.peek)?b.a:undefined}}
     if(S.v=='q'&&this.q().kind){
       // Players see the cards only: which one is a trap, and what each is worth, stays on the server
       const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;o.kind=q.kind;

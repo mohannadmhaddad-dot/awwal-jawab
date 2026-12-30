@@ -10,3 +10,7 @@ let clk=null;const setClock=c=>clk=c&&{run:c.run,ms:c.ms,at:performance.now()};
 const clockSec=()=>clk?Math.max(0,Math.ceil((clk.ms-(clk.run?performance.now()-clk.at:0))/1000)):null;
 const clockTick=()=>{const e=document.getElementById('clk');if(!e||!clk)return;const n=clockSec();if(e.textContent!=n)e.textContent=n;e.className='clk'+(clk.run?n<=5?' low':'':' off2')};
 setInterval(clockTick,200);
+
+// The offer after three correct answers in a row. A wrong answer costs nothing.
+const OFFER={dbl:['دبل نقاط','سؤال متوسط'],take:['خصم من الفريق الثاني','سؤال صعب'],skip:['خسّروهم دورهم','سؤال صعب']};
+const offerText=(k,p,o)=>k=='dbl'?`إذا صح: +${p.dbl} (دبل)`:k=='take'?`إذا صح: +${p.take} لكم، و${num(-p.take)} على ${o}`:`إذا صح: +${p.skip}، والدور يرجع لكم`;
