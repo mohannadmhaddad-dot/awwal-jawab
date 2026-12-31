@@ -7,10 +7,10 @@ const picture=k=>{const f=fs.readdirSync(path.join(__dirname,'pics')).find(f=>f.
   const u='/p/'+crypto.createHash('sha256').update(SALT+f).digest('hex').slice(0,16)+path.extname(f);PICS.set(u,path.join(__dirname,'pics',f));return u};
 for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim().split('\n')){
   if(l[0]=='#'){C.push({n:l.slice(1),q:[]});continue}
-  const card=/^@(img|clue) /.exec(l),find=l.startsWith('@find '),[m,t]=(card?l.slice(card[0].length):find?l.slice(6):l).split('!'),[q,...a]=m.split('|');
-  // A card question shows its 13 cards face up, mixed, traps included: "picture or clue=answer~hint"
-  const cut=x=>{const[k,v]=card?x.split('='):['',x],[n,d]=v.split('~');return{k:card&&card[1]=='img'?picture(k):k,n,d}},A=a.map(cut),B=t.split('|').map(cut);
-  C.at(-1).q.push({q,find,kind:card?.[1],a:A.map(x=>x.n),d:A.map(x=>x.d),t:B.map(x=>x.n),k:[...A,...B].map(x=>x.k)});
+  const img=l.startsWith('@img '),find=l.startsWith('@find '),[m,t]=l.replace(/^@\w+ /,'').split('!'),[q,...a]=m.split('|');
+  // "@img": each answer is "picture=answer~hint". Traps are plain names in every kind of question
+  const A=a.map(x=>{const[k,v]=img?x.split('='):[,x],[n,d]=v.split('~');return{k:img?picture(k):undefined,n,d}});
+  C.at(-1).q.push({q,find,a:A.map(x=>x.n),d:A.map(x=>x.d),t:t.split('|'),k:img?A.map(x=>x.k):undefined});
 }
 // Bonus questions for the offer a team gets after three correct answers in a row
 const B={mid:[],hard:[]};{let k;for(const l of fs.readFileSync(path.join(__dirname,'bonus.txt'),'utf8').trim().split('\n'))if(l[0]=='#')k=l.includes('صعب')?'hard':'mid';else{const[q,a]=l.split('|');B[k].push({q,a})}}
@@ -70,7 +70,7 @@ class Game{
   // Who plays after team t
   after(t){const S=this.S,o=1-t;if(S.out[o])return t;if(S.skip===o){S.skip=null;return t}return o}
   // Deal the question: a fresh board for question qi of category c
-  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},ord:shuffle(13),cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null,res:null,grid:C[c].q[qi].find?board(C[c].q[qi]):null});this.arm(false)}
+  deal(c,qi,cur){Object.assign(this.S,{v:'q',c,qi,open:[],out:[false,false],fell:[],who:{},cur,done:false,shown:false,last:null,ask:false,two:false,tips:[],hinted:[0,0],aid:'',msg:'',streak:[0,0],offer:null,skip:null,res:null,grid:C[c].q[qi].find?board(C[c].q[qi]):null});this.arm(false)}
   canSwap(){const S=this.S;return S.v=='q'&&!S.done&&!S.ask&&!S.offer&&!S.open.length&&!S.fell.length&&!S.h[S.cur].swap&&this.left(S.c)>0}
   swap(){const S=this.S;if(!this.canSwap())return;const t=S.cur,q=this.used[S.c];S.h[t].swap=1;this.used[S.c]=q+1;this.hist=[];this.peek=false;this.deal(S.c,q,t);S.msg=`${S.t[t]} غيّروا السؤال`}
   offer(k){
@@ -92,7 +92,7 @@ class Game{
     if(kind=='trap'&&(!int(i,TRAPS.length)||S.fell.includes(i)))return;
     this.save();const t=S.cur;S.last=null;
     if(kind=='ok'){S.open.push(i);S.who[i]=t;S.sc[t]+=pts(i);S.msg=`${S.t[t]} +${pts(i)}`}
-    else if(kind=='x'){S.last={t};S.msg=this.q().kind?'جواب غلط':'جواب مو بالقائمة'}
+    else if(kind=='x'){S.last={t};S.msg='جواب مو بالقائمة'}
     else{S.fell.push(i);S.sc[t]-=TRAPS[i];S.two=false;S.msg=`فخ! «${this.q().t[i]}»، ${S.t[t]} -${TRAPS[i]}`}
     S.streak[t]=kind=='ok'?S.streak[t]+1:0;
     if(S.two)S.two=false;
@@ -147,7 +147,6 @@ class Game{
     if(a=='give')return this.give();
     if(a=='bok'||a=='bno')return this.bonus(a=='bok');
     if(a=='show'&&!S.offer&&S.done&&!S.ask){S.shown=true;return}
-    if(a=='card'){if(this.q().kind&&int(i,13)){const k=S.ord[i];return k<10?this.answer('ok',k):this.answer('trap',k-10)}return}
     if(a=='ok'||a=='x'||a=='trap')return this.answer(a,i);
     if(a=='vok'||a=='vno')return this.verdict(a=='vok');
     if(a=='undo'&&this.hist.length){this.S=JSON.parse(this.hist.pop());this.arm()}
@@ -165,12 +164,7 @@ class Game{
     }
     if(S.v=='q'&&S.offer){const f=S.offer,k=OFFERS[f.kind],b=k&&B[k.lv][f.q];
       o.cur=f.t;o.offer={t:f.t,kind:f.kind,pts:Object.fromEntries(Object.entries(OFFERS).map(([n,x])=>[n,x.p])),skip:this.canSkip(),q:b?.q,a:b&&(role=='host'||this.solo&&this.peek)?b.a:undefined}}
-    if(S.v=='q'&&this.q().kind){
-      // Players see the cards only: which one is a trap, and what each is worth, stays on the server
-      const q=this.q(),all=role=='host'||S.shown||this.solo&&this.peek;o.kind=q.kind;
-      o.cards=S.ord.map(k=>{const trap=k>9,i=trap?k-10:k,up=trap?S.fell.includes(i):S.open.includes(i),see=all||up;
-        return{k:q.k[k],up,who:trap?undefined:S.who[i],trap:see?trap:undefined,p:see?(trap?-TRAPS[i]:pts(i)):undefined,a:see?(trap?q.t[i]:q.a[i]):undefined,d:!trap&&S.tips.includes(i)?q.d[i]:undefined}});
-      delete o.a}
+    if(S.v=='q')o.pics=this.q().k;
     if(S.v=='q'&&S.grid){
       // Only the places of words already found leave the server
       const m=[];S.grid.at.forEach((l,i)=>{const trap=i>9,up=trap?S.fell.includes(i-10):S.open.includes(i);if(up||S.shown||role=='host')m.push([l,trap?'bad':up?'w'+S.who[i]:'late'])});

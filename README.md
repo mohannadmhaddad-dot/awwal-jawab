@@ -7,11 +7,10 @@
 - القوانين: `game.js`، والاتصال: `server.js`، والشاشات: `public/`
 - الغرف محفوظة بالذاكرة، فإعادة تشغيل السيرفر تنهي الألعاب الجارية. لازم نسخة واحدة من السيرفر.
 
-## Picture and clue questions
+## Picture questions
 
-A line starting with `@img ` or `@clue ` is a card question: `question|key=answer~hint|…(10)!key=trap|key=trap|key=trap`.
-For `@img` the key is a file name in `pics/` without its extension (svg, png, jpg, webp). For `@clue` it is the text shown on the card.
-Traps are correct answers that are not among the ten. Flags come from flag-icons (MIT, see `pics-LICENSE.txt`).
+`@img question|picture=answer~hint|…(10)!trap|trap|trap`. `picture` is a file name in `pics/` without its extension (svg, png, jpg, webp).
+The rules are the same in every category: ten options with their points in view, and three traps that show up only when someone says them. In picture questions a trap is a name people mix up with one of the pictures. Flags come from flag-icons (MIT, see `pics-LICENSE.txt`).
 
 ## Offers and changing the question
 
