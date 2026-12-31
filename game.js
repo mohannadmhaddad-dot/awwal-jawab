@@ -16,6 +16,8 @@ for(const l of fs.readFileSync(path.join(__dirname,'questions.txt'),'utf8').trim
 const B={mid:[],hard:[]};{let k;for(const l of fs.readFileSync(path.join(__dirname,'bonus.txt'),'utf8').trim().split('\n'))if(l[0]=='#')k=l.includes('صعب')?'hard':'mid';else{const[q,a]=l.split('|');B[k].push({q,a})}}
 // dbl: medium, double points. take: hard, the other team loses the same points. skip: hard, the other team loses its turn
 const OFFERS={dbl:{lv:'mid',p:80},take:{lv:'hard',p:60},skip:{lv:'hard',p:60}},STREAK=3;
+// The offer is a surprise: three in a row brings it about one time in three. OFFER_CHANCE=1 is for tests
+const CHANCE=+(process.env.OFFER_CHANCE??1/3);
 const COLORS=8,SECS=[0,20,30,45];
 const shuffle=n=>{const l=[...Array(n).keys()];for(let i=n-1;i;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
 const rnd=l=>l[Math.random()*l.length|0];
@@ -96,7 +98,7 @@ class Game{
     if(S.two)S.two=false;
     else{S.aid='';S.cur=this.after(t)}
     S.done=S.shown=S.open.length==10;
-    if(S.streak[t]==STREAK){S.streak[t]=0;S.offer={t}}
+    if(S.streak[t]==STREAK){S.streak[t]=0;if(Math.random()<CHANCE)S.offer={t}}
     this.arm();
   }
   // The team whose turn it is has no more answers. The question ends only when both teams say so.
